@@ -1,0 +1,17 @@
+# Python virtual environment
+venv/
+ENV/
+env/
+
+# IDE settings (PyCharm, VSCode)
+.idea/
+.vscode/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+*.log
+
+
+
