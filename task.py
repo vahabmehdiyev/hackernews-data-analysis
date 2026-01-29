@@ -3,150 +3,113 @@ from bs4 import BeautifulSoup
 import matplotlib.pyplot as plt
 
 #stage1
-def get_posts_from_page(page_number):
-    url = f"https://news.ycombinator.com/?p={page_number}"
+def scrape_hn(p_num):
+    url = f"https://news.ycombinator.com/?p={p_num}"
     response = requests.get(url)
     soup = BeautifulSoup(response.text, "html.parser")
 
     posts = soup.find_all("tr", class_="athing")
-    page_data = []
+    results = []
 
     for post in posts:
         #title
         title_tag = post.find("span", class_="titleline")
-        if title_tag:
-            title = title_tag.a.text
-        else:
-            title = "No title"
+        title = title_tag.a.text if title_tag else "No title"
 
         #points and comments
-        subtext = post.find_next_sibling("tr").find("td", class_="subtext")
-        points = 0
-        comments = 0
+        sub = post.find_next_sibling("tr").find("td", class_="subtext")
 
-        if subtext:
-            #points
-            score = subtext.find("span", class_="score")
-            if score:
-                points = int(score.text.split()[0])
+        if sub:
+            s_tag = sub.find("span", class_='score')
+            points = int(s_tag.text.split()[0]) if s_tag else 0
 
-            #comments
-            links = subtext.find_all("a")
-            if links:
-                last_link = links[-1].text
-                if "comment" in last_link:
-                    comments = int(last_link.split()[0])
+            c_tag = [a for a in sub.find_all("a") if "comment" in a.text]
+            comments = int(c_tag[0].text.split()[0]) if c_tag else 0
+        else:
+            points, comments = 0, 0
 
-        page_data.append({
+        results.append({
             "title": title,
             "points": points,
             "comments": comments
         })
 
-    return page_data
+    return results
 
 all_posts = []
 
 for page in range(1,6):
-    posts = get_posts_from_page(page)
+    posts = scrape_hn(page)
     all_posts.extend(posts)
 
 for i, post in enumerate(all_posts, start=1):
-    print(f"{i}. {post['title']} | Points: {post['points']} | Comments: {post['comments']}")
+    print(f"{i}.{post['title']} | Points: {post['points']} | Comments: {post['comments']}")
 
-print("\n")
-#stage2
-top_5_points = sorted(all_posts, key=lambda x: x["points"],reverse=True)[:5]
-print("Top 5 posts with the most points")
+def analyze(all_posts):
+    total_points = 0
+    total_comments = 0
+    more_likes_posts = []
+    more_comments_posts = []
+    ai_posts = []
 
-for post in top_5_points:
-    print(f"{post['title']} | Points: {post['points']} | Comments: {post['comments']}")
+    for post in all_posts:
+        #total
+        total_points += post['points']
+        total_comments += post['comments']
 
-print("\n")
-ai_posts = []
+        #ai
+        if "AI" in post["title"].upper().split():
+            ai_posts.append(post)
 
-for post in all_posts:
-    if "AI" in post['title']:
-        ai_posts.append(post)
+        #like/comment
+        if post['points'] > post['comments']:
+            more_likes_posts.append(post)
+        elif post['points'] < post["comments"]:
+            more_comments_posts.append(post)
 
-print("Posts with AI in the title")
-for post in ai_posts:
-    print(f"{post['title']} | Points: {post['points']} | Comments: {post['comments']}")
+        #score
+        post['score'] = post['points'] / (post['comments'] + 2)
 
-#stage3
-#avarage points
-print("\n")
-total_points = 0
-for post in all_posts:
-    total_points = total_points + post['points']
+    n = len(all_posts)
+    mid_points = total_points / n
+    mid_comments = total_comments / n
 
-average_points = total_points / len(all_posts)
+    top5 = sorted(all_posts, key=lambda p:p['points'], reverse=True)[:5]
+    most_talked = max(all_posts, key=lambda p: p['comments'])
+    most_scored = max(all_posts, key=lambda p: p['points'])
+    most_interesting = max(all_posts, key=lambda p: p['score'])
 
-print(f"Orta points: {average_points:.2f}")
+    print("\nTop5 Posts\n")
+    for post in top5:
+        print(f"{post['title']} -- Points:{post['points']}")
 
-#average comments
-total_comments = 0
-for post in all_posts:
-    total_comments = total_comments + post['comments']
+    print("\nAI posts\n")
+    for post in ai_posts:
+        print(f"- {post['title']}")
 
-average_comments = total_comments / len(all_posts)
+    print("\nMiddle points and comments\n")
+    print(f"Points-{mid_points:.2f}")
+    print(f"Comments-{mid_comments:.2f}")
+    print(f"Most Points: {most_scored['title']} | Points:{most_scored['points']}")
+    print(f"Most Talked: {most_talked['title']} | Comments:{most_talked['comments']}")
 
-print(f"Orta comments: {average_comments:.2f}\n")
-
-#posts with few comments and many likes
-like_heavy = []
-for post in all_posts:
-    if post['points'] > post['comments']:
-        like_heavy.append(post)
-
-#posts with many comments and few likes
-comment_heavy = []
-for post in all_posts:
-    if post['points'] < post['comments']:
-        comment_heavy.append(post)
-
-print(f"Posts with few comments and many likes: {len(like_heavy)}")
-print(f"Posts with many comments and few likes: {len(comment_heavy)}\n")
-
-#comments and likes(with percentage)
-like_heavy_ratio = len(like_heavy) / len(all_posts) * 100
-comment_heavy_ratio = len(comment_heavy) / len(all_posts) * 100
-
-print(f"Posts with few comments and many likes(with percentage): {like_heavy_ratio:.2f}%")
-print(f"Posts with many comments and few likes(with percentage): {comment_heavy_ratio:.2f}%\n")
-
-#posts with the most comments and points
-most_comments = max(all_posts, key=lambda x: x["comments"])
-most_points = max(all_posts, key=lambda x: x["points"])
-
-print(f"Most comments: {most_comments['title']} | {most_comments['comments']}")
-print(f"Most points: {most_points['title']} | {most_points['points']}\n")
-
-
-#stage4
-for post in all_posts:
-    if post["comments"] > 0:
-        post["score"] = post["points"] / post["comments"]
+    if len(more_likes_posts) > len(more_comments_posts):
+        print('This list has more likes than comments')
+    elif len(more_likes_posts) < len(more_comments_posts):
+        print('This list has more comments than likes')
     else:
-        post["score"] = post["points"]
+        print('Likes and comments are equal')
 
-most_interesting = max(all_posts, key=lambda x: x["score"])
+    print("\nMost Interesting Post\n")
+    print(f"Most Interesting: {most_interesting['title']} | Score:{most_interesting['score']:.2f}")
 
-print("Most interesting post:")
-print("Title:", most_interesting["title"])
-print("Score:", most_interesting["score"])
+    return all_posts
 
-least_interesting = min(all_posts, key=lambda x: x["score"])
-
-print("Least interesting post:")
-print("Title:", least_interesting["title"])
-print("Score:", least_interesting["score"])
+analyze(all_posts)
 
 
 #stage5
 first_posts = all_posts[:10]
-
-#shorten title
 titles = [post['title'][:30] + "..." if len(post['title']) > 50 else post['title'] for post in first_posts]
 
 scores = [post['score'] for post in first_posts]
@@ -160,4 +123,7 @@ plt.xticks(rotation=30, ha='right')
 plt.tight_layout()
 plt.savefig('hacker_news_analysis.png')
 plt.close()
-print("--- Analysis graph saved as 'hacker_news_analysis.png' ---")
+print("Analysis graph saved as 'hacker_news_analysis.png'")
+#
+
+
